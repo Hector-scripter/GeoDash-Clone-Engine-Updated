@@ -4,7 +4,7 @@
 
 
 > [!NOTE]
-> play this [here](https://hector-scripter.github./GeoDash-Clone-Engine-Updated
+> play this [here](https://hector-scripter.github.io/GeoDash-Clone-Engine-Updated)
 
 
 # GEODASH
