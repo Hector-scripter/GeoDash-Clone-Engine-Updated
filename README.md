@@ -17,7 +17,7 @@ GEODASH is a web-native clone engine featuring classic rhythm-based jumping mech
 
 ## Features
 
-* **Classic Play Mode (`JOGAR`):** Fast-paced, rhythm-driven obstacle courses .
+* **Classic Play Mode (`PLAY`):** Fast-paced, rhythm-driven obstacle courses .
 * **Tower Mode (`TOWER`):** Platformer-style exploration and vertical challenges.
 * **Level Editor (`EDITOR`):** Build, test, and share custom levels to earn Creator points.
 * **Competitive & Progression (`RANKED` & `MASTERY`):** Climb the ranks and unlock achievements.
