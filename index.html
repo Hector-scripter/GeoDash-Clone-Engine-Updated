@@ -54,5 +54,35 @@
             });
         }
     </script>
+
+    <script>
+        // Creator notice: show once per browser.
+        (() => {
+            const noticeKey = 'geodash_creator_notice_seen_v1';
+            if (localStorage.getItem(noticeKey)) return;
+            const showNotice = () => {
+                if (document.getElementById('geodash-creator-notice')) return;
+                const overlay = document.createElement('div');
+                overlay.id = 'geodash-creator-notice';
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.82);backdrop-filter:blur(8px);font-family:Orbitron,sans-serif;';
+                overlay.innerHTML = `
+                    <section role="dialog" aria-modal="true" aria-labelledby="geodash-notice-title" style="width:min(480px,100%);padding:30px 26px;background:linear-gradient(145deg,#17172b,#090914);border:2px solid #36d9ff;border-radius:22px;box-shadow:0 0 45px rgba(54,217,255,.2);text-align:center;color:white;">
+                        <div style="font-size:30px;margin-bottom:12px;">📢</div>
+                        <h2 id="geodash-notice-title" style="margin:0 0 14px;font-size:19px;font-weight:900;letter-spacing:2px;color:#55e5ff;">AVISO DO CRIADOR</h2>
+                        <p style="margin:0;color:#d4d4e5;font:500 13px/1.8 Arial,sans-serif;">O criador do GeoDash agora está focando mais em outros projetos. Por isso, as atualizações e novidades do jogo podem acontecer com menos frequência. Obrigado por continuar jogando e apoiando o GeoDash!</p>
+                        <button id="geodash-notice-close" style="margin-top:24px;padding:12px 30px;border:0;border-radius:10px;background:linear-gradient(90deg,#11bde8,#3478ff);color:white;font:900 12px Orbitron,sans-serif;letter-spacing:1px;cursor:pointer;">ENTENDI</button>
+                    </section>`;
+                document.body.appendChild(overlay);
+                const close = () => {
+                    localStorage.setItem(noticeKey, '1');
+                    overlay.remove();
+                };
+                overlay.querySelector('#geodash-notice-close').addEventListener('click', close);
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showNotice, { once: true });
+            else showNotice();
+        })();
+    </script>
+
 </body>
 </html>
