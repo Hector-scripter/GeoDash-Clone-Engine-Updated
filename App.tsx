@@ -248,11 +248,10 @@ const App: React.FC = () => {
 
   /* Fixed 'Cannot find name UserProfile' by ensuring UserProfile is imported from types.ts */
   const handleAuthSuccess = (userData: Partial<UserProfile>, userId: string) => {
-    const newSettings = { ...settings, user: { ...settings.user, ...userData, isLoggedIn: true } };
     setAuthUserId(userId);
-    setSettings(newSettings);
+    setSettings(current => ({ ...current, user: { ...current.user, ...userData, isLoggedIn: true } }));
     setGameState('MENU');
-    void restoreCloudData(userId).then(() => broadcastToNetwork(newSettings, levels));
+    void restoreCloudData(userId);
   };
 
   if (booting) return <LoadingView onFinished={() => setBooting(false)} />;
