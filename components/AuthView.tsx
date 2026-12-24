@@ -16,6 +16,23 @@ const AuthView: React.FC<AuthViewProps> = ({ onSuccess, onBack }) => {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  const handleGoogleSignIn = async () => {
+    setLoading(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const redirectTo = new URL('./', window.location.href).toString();
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo }
+      });
+      if (error) throw error;
+    } catch (err) {
+      setError(err instanceof Error ? err.message.toUpperCase() : 'GOOGLE AUTHENTICATION FAILED');
+      setLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password) return;
@@ -106,6 +123,26 @@ const AuthView: React.FC<AuthViewProps> = ({ onSuccess, onBack }) => {
         <p className="text-[7px] font-black text-zinc-500 uppercase tracking-[0.3em] mb-8 text-center">
           Secure Supabase Account
         </p>
+
+        <button
+          type="button"
+          onClick={handleGoogleSignIn}
+          disabled={loading}
+          className="w-full py-4 mb-4 flex items-center justify-center gap-3 bg-white text-zinc-900 font-black rounded-2xl uppercase tracking-widest text-[10px] transition-all hover:bg-zinc-200 active:scale-95 disabled:opacity-50"
+        >
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 37.95 46.98 31.82 46.98 24.55z"/>
+            <path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.52 2.56 10.78l7.97-6.19z"/>
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.44-4.89 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+          </svg>
+          Continue with Google
+        </button>
+        <div className="w-full flex items-center gap-3 mb-4">
+          <div className="h-px flex-1 bg-white/10" />
+          <span className="text-[8px] font-black text-zinc-600 uppercase tracking-widest">Or use email</span>
+          <div className="h-px flex-1 bg-white/10" />
+        </div>
 
         <form onSubmit={handleSubmit} className="w-full space-y-4">
           {error && <div className="bg-red-500/10 border border-red-500/20 py-2 px-3 rounded-lg text-center"><span className="text-[8px] font-black text-red-500 uppercase tracking-widest">{error}</span></div>}
