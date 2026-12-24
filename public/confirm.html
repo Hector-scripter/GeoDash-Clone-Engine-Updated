@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#020205" />
+  <title>Confirm Email — GeoDash</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 50% 40%,#10234a 0%,#070b18 42%,#020205 78%);color:#fff;font-family:Arial,sans-serif}
+    .panel{width:min(100%,460px);padding:42px 30px;text-align:center;background:rgba(18,18,28,.88);border:1px solid #ffffff20;border-radius:28px;box-shadow:0 24px 90px #000b}
+    .logo{width:68px;height:68px;margin:0 auto 24px;border-radius:20px;display:grid;place-items:center;background:#2563eb;font-size:32px;font-weight:900;box-shadow:0 0 35px #2563eb66}
+    h1{margin:0 0 12px;font-size:25px;font-weight:900;font-style:italic;letter-spacing:-1px;text-transform:uppercase}
+    p{margin:0;color:#a1a1aa;font-size:14px;line-height:1.65}
+    .status{margin:22px 0 0;padding:14px;border-radius:12px;background:#ffffff0b;color:#d4d4d8;font-size:13px;line-height:1.5}
+    a{display:inline-block;margin-top:24px;padding:14px 22px;border-radius:12px;background:#2563eb;color:#fff;text-decoration:none;font-size:12px;font-weight:900;letter-spacing:1px;text-transform:uppercase}
+    a:hover{background:#3b82f6}.hidden{display:none}
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <div class="logo">GD</div>
+    <h1 id="heading">Confirming email</h1>
+    <p id="description">Please wait while GeoDash verifies your email address.</p>
+    <div class="status" id="status" role="status" aria-live="polite">CONNECTING TO SUPABASE...</div>
+    <a id="return-link" class="hidden" href="./">Return to GeoDash</a>
+  </main>
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.121.0';
+
+    const SUPABASE_URL = 'https://ektxpedpthpuoxgfdmoc.supabase.co';
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_O4yJAGIeJxFTdEiM6TNx8A_GoMPtdut';
+    const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+      auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true, flowType: 'implicit' }
+    });
+
+    const heading = document.getElementById('heading');
+    const description = document.getElementById('description');
+    const status = document.getElementById('status');
+    const returnLink = document.getElementById('return-link');
+
+    function showError(message) {
+      heading.textContent = 'CONFIRMATION FAILED';
+      description.textContent = 'The email link may have expired or already been used.';
+      status.textContent = message;
+      status.style.color = '#fca5a5';
+      returnLink.classList.remove('hidden');
+    }
+
+    try {
+      const hash = new URLSearchParams(window.location.hash.slice(1));
+      const authError = hash.get('error_description') || hash.get('error');
+      if (authError) throw new Error(authError.replace(/\+/g, ' '));
+
+      // Supabase reads the access token from the email link's URL fragment.
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session?.user) throw new Error('No confirmation session was found. Open the newest confirmation email.');
+
+      const user = session.user;
+      const username = String(user.user_metadata?.username || user.email?.split('@')[0] || 'PLAYER').trim().slice(0, 24);
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({ username })
+        .eq('id', user.id);
+
+      if (profileError) {
+        console.error('Profile username update failed:', profileError);
+      }
+
+      // Remove tokens from the visible URL after Supabase has stored the session.
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+      heading.textContent = 'EMAIL CONFIRMED!';
+      description.textContent = 'Your GeoDash account is ready. You can now return to the game and log in.';
+      status.textContent = profileError
+        ? 'EMAIL VERIFIED. Your account is active, but your display name may need to be saved again after login.'
+        : 'EMAIL VERIFIED. DISPLAY NAME SAVED: ' + username.toUpperCase();
+      status.style.color = '#86efac';
+      returnLink.classList.remove('hidden');
+    } catch (error) {
+      console.error('Email confirmation error:', error);
+      showError(error instanceof Error ? error.message : 'An unexpected error occurred.');
+    }
+  </script>
+</body>
+</html>
