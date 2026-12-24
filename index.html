@@ -1,0 +1,88 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="manifest" href="site.webmanifest?v=2.4">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <!-- PWA Identity -->
+    <title>GeoDash</title>
+    <meta name="description" content="GeoDash - The definitive rhythm-based dash engine">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="GeoDash">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="application-name" content="GeoDash">
+    <meta name="theme-color" content="#0a0a0a">
+    
+    <!-- Fallback Identity -->
+    <meta property="og:title" content="GeoDash">
+    <meta property="og:description" content="Rhythm-based Action Platformer">
+    <meta property="og:type" content="website">
+    <meta name="twitter:title" content="GeoDash">
+
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon-C6AZLETx.svg?v=1">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+        body { margin: 0; padding: 0; overflow: hidden; background-color: #0a0a0a; font-family: 'Orbitron', sans-serif; color: white; user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+        canvas { image-rendering: pixelated; }
+        ::-webkit-scrollbar { width: 6px; background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+    </style>
+  <script type="module" crossorigin src="./assets/index-DDK6kDhA.js"></script>
+</head>
+<body>
+    <div id="root"></div>
+    <script>
+        // Title Protector Script
+        const targetTitle = "GeoDash";
+        document.title = targetTitle;
+        const observer = new MutationObserver((mutations) => {
+            if (document.title !== targetTitle) {
+                document.title = targetTitle;
+            }
+        });
+        observer.observe(document.querySelector('title'), { subtree: true, characterData: true, childList: true });
+
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').catch(err => console.log('SW registration failed:', err));
+            });
+        }
+    </script>
+
+    <script>
+        // Creator notice: show once per browser.
+        (() => {
+            const noticeKey = 'geodash_creator_notice_seen_v1';
+            if (localStorage.getItem(noticeKey)) return;
+            const showNotice = () => {
+                if (document.getElementById('geodash-creator-notice')) return;
+                const overlay = document.createElement('div');
+                overlay.id = 'geodash-creator-notice';
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.82);backdrop-filter:blur(8px);font-family:Orbitron,sans-serif;';
+                overlay.innerHTML = `
+                    <section role="dialog" aria-modal="true" aria-labelledby="geodash-notice-title" style="width:min(480px,100%);padding:30px 26px;background:linear-gradient(145deg,#17172b,#090914);border:2px solid #36d9ff;border-radius:22px;box-shadow:0 0 45px rgba(54,217,255,.2);text-align:center;color:white;">
+                        <div style="font-size:30px;margin-bottom:12px;">📢</div>
+                        <h2 id="geodash-notice-title" style="margin:0 0 14px;font-size:19px;font-weight:900;letter-spacing:2px;color:#55e5ff;">CREATOR NOTICE</h2>
+                        <p style="margin:0;color:#d4d4e5;font:500 13px/1.8 Arial,sans-serif;">The creator of GeoDash is now focusing more on other projects. Because of this, game updates and new features may arrive less frequently. Thank you for continuing to play and support GeoDash!</p>
+                        <button id="geodash-notice-close" style="margin-top:24px;padding:12px 30px;border:0;border-radius:10px;background:linear-gradient(90deg,#11bde8,#3478ff);color:white;font:900 12px Orbitron,sans-serif;letter-spacing:1px;cursor:pointer;">GOT IT</button>
+                    </section>`;
+                document.body.appendChild(overlay);
+                const close = () => {
+                    localStorage.setItem(noticeKey, '1');
+                    overlay.remove();
+                };
+                overlay.querySelector('#geodash-notice-close').addEventListener('click', close);
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showNotice, { once: true });
+            else showNotice();
+        })();
+    </script>
+
+</body>
+</html>
