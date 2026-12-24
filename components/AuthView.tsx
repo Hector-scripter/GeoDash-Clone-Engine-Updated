@@ -1,62 +1,83 @@
 import React, { useState } from 'react';
-import { AppSettings, UserProfile } from '../types';
-import { CLOUD_RELAY_EMAIL, CLOUD_STORAGE_TYPE } from '../constants';
+import { UserProfile } from '../types';
+import { supabase } from '../lib/supabase';
 
 interface AuthViewProps {
-  onSuccess: (user: Partial<UserProfile>) => void;
+  onSuccess: (user: Partial<UserProfile>, userId: string) => void;
   onBack: () => void;
 }
 
-const ACCOUNTS_KEY = 'GEODASH_SIMULATED_ACCOUNTS';
-
 const AuthView: React.FC<AuthViewProps> = ({ onSuccess, onBack }) => {
   const [isRegister, setIsRegister] = useState(false);
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!username.trim() || !password.trim()) return;
+    if (!email.trim() || !password) return;
+    if (isRegister && !username.trim()) return;
 
     setLoading(true);
     setError(null);
+    setMessage(null);
 
-    setTimeout(() => {
-      const dbRaw = localStorage.getItem(ACCOUNTS_KEY) || "{}";
-      const db = JSON.parse(dbRaw);
-
+    try {
       if (isRegister) {
-        if (db[username.toUpperCase()]) {
-          setError("USER ALREADY REGISTERED");
-          setLoading(false);
+        if (password.length < 6) throw new Error('PASSWORD MUST BE AT LEAST 6 CHARACTERS');
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: email.trim().toLowerCase(),
+          password,
+          options: { data: { username: username.trim().slice(0, 24) } }
+        });
+        if (signUpError) throw signUpError;
+        if (!data.user) throw new Error('ACCOUNT COULD NOT BE CREATED');
+
+        if (!data.session) {
+          setMessage('ACCOUNT CREATED. CHECK YOUR EMAIL TO CONFIRM IT, THEN LOG IN.');
           return;
         }
-        db[username.toUpperCase()] = { password, joinDate: new Date().getFullYear().toString() };
-        localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(db));
+
+        await supabase.from('profiles')
+          .update({ username: username.trim().slice(0, 24) })
+          .eq('id', data.user.id);
+
         onSuccess({
-          username: username.toUpperCase(),
+          username: username.trim().toUpperCase(),
           isLoggedIn: true,
           joinedDate: new Date().getFullYear().toString(),
-          bio: `New Dash Member`
-        });
+          bio: 'New Dash Member'
+        }, data.user.id);
       } else {
-        const user = db[username.toUpperCase()];
-        if (!user || user.password !== password) {
-          setError("INVALID CREDENTIALS");
-          setLoading(false);
-          return;
-        }
-        onSuccess({
-          username: username.toUpperCase(),
-          isLoggedIn: true,
-          joinedDate: user.joinDate,
-          bio: `Welcome back to the relay`
+        const { data, error: signInError } = await supabase.auth.signInWithPassword({
+          email: email.trim().toLowerCase(),
+          password
         });
+        if (signInError) throw signInError;
+        if (!data.user) throw new Error('INVALID CREDENTIALS');
+
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('username, created_at')
+          .eq('id', data.user.id)
+          .maybeSingle();
+
+        const savedUsername = profile?.username || data.user.user_metadata?.username || email.split('@')[0];
+        onSuccess({
+          username: savedUsername.toUpperCase(),
+          isLoggedIn: true,
+          joinedDate: profile?.created_at ? new Date(profile.created_at).getFullYear().toString() : new Date().getFullYear().toString(),
+          bio: 'Welcome back to GeoDash'
+        }, data.user.id);
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message.toUpperCase() : 'AUTHENTICATION FAILED');
+    } finally {
       setLoading(false);
-    }, 1500);
+    }
   };
 
   return (
@@ -70,71 +91,55 @@ const AuthView: React.FC<AuthViewProps> = ({ onSuccess, onBack }) => {
         </button>
 
         <div className="w-20 h-20 bg-white/5 rounded-[1.5rem] flex items-center justify-center mb-6 border border-white/10 shadow-inner">
-           <svg width="40" height="40" viewBox="0 0 24 24">
-              <path fill={isRegister ? "#34A853" : "#4285F4"} d="M15.445 15.1l3.555-6.1H7.135l-3.555 6.1z"/>
-              <path fill={isRegister ? "#FBBC05" : "#34A853"} d="M10.66 17.61L7.1 23.71h12.115l3.555-6.1z"/>
-              <path fill={isRegister ? "#4285F4" : "#FBBC05"} d="M2.14 15.1L5.7 21.21l3.555-6.11L5.7 9z"/>
-           </svg>
+          <svg width="40" height="40" viewBox="0 0 24 24">
+            <path fill={isRegister ? "#34A853" : "#4285F4"} d="M15.445 15.1l3.555-6.1H7.135l-3.555 6.1z"/>
+            <path fill={isRegister ? "#FBBC05" : "#34A853"} d="M10.66 17.61L7.1 23.71h12.115l3.555-6.1z"/>
+            <path fill={isRegister ? "#4285F4" : "#FBBC05"} d="M2.14 15.1L5.7 21.21l3.555-6.11L5.7 9z"/>
+          </svg>
         </div>
 
         <h2 className="text-2xl font-black italic uppercase text-white tracking-tighter mb-1 text-center">
           {isRegister ? 'CREATE' : 'LOGIN TO'} <span className={isRegister ? 'text-emerald-500' : 'text-blue-500'}>ACCOUNT</span>
         </h2>
         <p className="text-[7px] font-black text-zinc-500 uppercase tracking-[0.3em] mb-8 text-center">
-          Cloud Node Relay Connection
+          Secure Supabase Account
         </p>
 
         <form onSubmit={handleSubmit} className="w-full space-y-4">
-          {error && (
-            <div className="bg-red-500/10 border border-red-500/20 py-2 rounded-lg text-center">
-               <span className="text-[8px] font-black text-red-500 uppercase tracking-widest">{error}</span>
+          {error && <div className="bg-red-500/10 border border-red-500/20 py-2 px-3 rounded-lg text-center"><span className="text-[8px] font-black text-red-500 uppercase tracking-widest">{error}</span></div>}
+          {message && <div className="bg-emerald-500/10 border border-emerald-500/20 py-2 px-3 rounded-lg text-center"><span className="text-[8px] font-black text-emerald-400 uppercase tracking-widest">{message}</span></div>}
+
+          {isRegister && (
+            <div className="space-y-1">
+              <label className="text-[8px] font-black text-zinc-600 uppercase tracking-widest ml-1">Username</label>
+              <input required maxLength={24} value={username} onChange={e => setUsername(e.target.value)} placeholder="PLAYER_NAME" className="w-full bg-black/40 border-2 border-white/5 rounded-xl px-5 py-3 text-white font-black uppercase tracking-widest focus:border-blue-500 outline-none transition-all" />
             </div>
           )}
 
           <div className="space-y-1">
-             <label className="text-[8px] font-black text-zinc-600 uppercase tracking-widest ml-1">Username</label>
-             <input 
-               required
-               value={username}
-               onChange={e => setUsername(e.target.value)}
-               placeholder="PLAYER_NAME"
-               className="w-full bg-black/40 border-2 border-white/5 rounded-xl px-5 py-3 text-white font-black uppercase tracking-widest focus:border-blue-500 outline-none transition-all"
-             />
+            <label className="text-[8px] font-black text-zinc-600 uppercase tracking-widest ml-1">Email</label>
+            <input required type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="PLAYER@EMAIL.COM" className="w-full bg-black/40 border-2 border-white/5 rounded-xl px-5 py-3 text-white font-black tracking-widest focus:border-blue-500 outline-none transition-all" />
           </div>
 
           <div className="space-y-1">
-             <label className="text-[8px] font-black text-zinc-600 uppercase tracking-widest ml-1">Password</label>
-             <input 
-               required
-               type="password"
-               value={password}
-               onChange={e => setPassword(e.target.value)}
-               placeholder="••••••••"
-               className="w-full bg-black/40 border-2 border-white/5 rounded-xl px-5 py-3 text-white font-black tracking-widest focus:border-blue-500 outline-none transition-all"
-             />
+            <label className="text-[8px] font-black text-zinc-600 uppercase tracking-widest ml-1">Password</label>
+            <input required minLength={6} type="password" autoComplete={isRegister ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" className="w-full bg-black/40 border-2 border-white/5 rounded-xl px-5 py-3 text-white font-black tracking-widest focus:border-blue-500 outline-none transition-all" />
           </div>
 
-          <button 
-            type="submit"
-            disabled={loading}
-            className={`w-full py-5 text-white font-black rounded-2xl uppercase tracking-[0.2em] text-xs transition-all shadow-lg active:scale-95 disabled:opacity-50 mt-4 ${isRegister ? 'bg-emerald-600 shadow-emerald-500/20 hover:bg-emerald-500' : 'bg-blue-600 shadow-blue-500/20 hover:bg-blue-500'}`}
-          >
-            {loading ? 'LINKING...' : isRegister ? 'INITIALIZE IDENTITY' : 'RESTORE ACCESS'}
+          <button type="submit" disabled={loading} className={`w-full py-5 text-white font-black rounded-2xl uppercase tracking-[0.2em] text-xs transition-all shadow-lg active:scale-95 disabled:opacity-50 mt-4 ${isRegister ? 'bg-emerald-600 shadow-emerald-500/20 hover:bg-emerald-500' : 'bg-blue-600 shadow-blue-500/20 hover:bg-blue-500'}`}>
+            {loading ? 'CONNECTING...' : isRegister ? 'CREATE ACCOUNT' : 'LOGIN'}
           </button>
         </form>
 
         <div className="mt-8 pt-6 border-t border-white/5 w-full text-center">
-           <button 
-             onClick={() => setIsRegister(!isRegister)}
-             className="text-[9px] font-black text-zinc-500 hover:text-white uppercase tracking-widest transition-all"
-           >
-             {isRegister ? 'Already have a node? Login' : 'Need a new signature? Register'}
-           </button>
+          <button onClick={() => { setIsRegister(!isRegister); setError(null); setMessage(null); }} className="text-[9px] font-black text-zinc-500 hover:text-white uppercase tracking-widest transition-all">
+            {isRegister ? 'Already have an account? Login' : 'Need an account? Register'}
+          </button>
         </div>
       </div>
 
       <div className="absolute bottom-8 text-[8px] font-black text-zinc-800 uppercase tracking-[1.5em] animate-pulse">
-        IP Signature Authentication Enabled
+        Real Account Authentication
       </div>
     </div>
   );
