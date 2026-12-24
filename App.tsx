@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 /* Added UserProfile to the import list from './types' */
 import { GameState, LevelData, ObjectType, LevelDifficulty, AppSettings, Rank, ShopType, UserProfile } from './types';
 import MenuView from './components/MenuView';
@@ -35,12 +35,9 @@ import MultiplayerEditorView from './components/MultiplayerEditorView';
 import CloudServerView from './components/CloudServerView';
 import ShadowRelayView from './components/ShadowRelayView';
 import NexusRelayView from './components/NexusRelayView';
-import { IP_TRACKER_API } from './constants';
+import { supabase } from './lib/supabase';
 
 const STORAGE_KEY = 'GEODASH_CORE_DATA_V3_STABLE';
-const NETWORK_RELAY_KEY = 'GEODASH_PERSISTENT_IP_RELAY';
-const GLOBAL_REPO_KEY = 'GEODASH_GLOBAL_REPO_MASTER_V2';
-const STICKY_IP_KEY = 'GEODASH_STICKY_NODE_ID';
 
 const INITIAL_LEVELS: LevelData[] = [
   { id: 'main-1', name: "Stereo Madness", difficulty: LevelDifficulty.EASY, musicTrackId: 'track-1', stars: 1, creatorName: "ROBTOP", objects: [{id: 'b1', type: ObjectType.BLOCK, x: 10, y: 9, width: 10}, {id: 's1', type: ObjectType.SPIKE, x: 22, y: 9}, {id: 's2', type: ObjectType.SPIKE, x: 25, y: 9}, {id: 's3', type: ObjectType.SPIKE, x: 28, y: 9}], isPublished: true, downloads: 1500, likes: 450 },
@@ -71,10 +68,8 @@ const App: React.FC = () => {
   const [vaultReturn, setVaultReturn] = useState<GameState>('MENU');
   const [toast, setToast] = useState<{ title: string; message?: string; reward?: number } | null>(null);
   const [syncStatus, setSyncStatus] = useState<'IDLE' | 'SYNCING' | 'DONE' | 'ERROR'>('IDLE');
-  const [userIp, setUserIp] = useState<string>("DETECTING...");
+  const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [initialHandshakeDone, setInitialHandshakeDone] = useState(false);
-  
-  const hasLoadedFromNetwork = useRef(false);
 
   const [settings, setSettings] = useState<AppSettings>({
     language: 'PT', showGrid: true, showHud: true, musicVolume: 50, sfxVolume: 50,
@@ -93,95 +88,135 @@ const App: React.FC = () => {
     timeScale: 1
   });
 
-  // --- DATA BROADCAST (PUSH) ---
-  const broadcastToNetwork = useCallback((latestSettings: AppSettings, latestLevels: LevelData[]) => {
-    if (userIp === "DETECTING..." || !initialHandshakeDone) return;
+  // --- LOCAL + SUPABASE CLOUD SAVE ---
+  const broadcastToNetwork = useCallback(async (latestSettings: AppSettings, latestLevels: LevelData[]) => {
+    const localPayload = { settings: latestSettings, levels: latestLevels, timestamp: Date.now() };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(localPayload));
+
+    if (!authUserId) return;
 
     setSyncStatus('SYNCING');
-    const payload = { settings: latestSettings, levels: latestLevels, timestamp: Date.now() };
-    
-    // 1. Persist Local
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    
-    // 2. Persist to Global IP Relay (Cross-browser persistence)
-    const relayRaw = localStorage.getItem(NETWORK_RELAY_KEY) || "{}";
-    const relay = JSON.parse(relayRaw);
-    relay[userIp] = payload;
-    localStorage.setItem(NETWORK_RELAY_KEY, JSON.stringify(relay));
+    const [playerResult, settingsResult] = await Promise.all([
+      supabase.from('player_data').upsert({
+        user_id: authUserId,
+        orbs: Math.max(0, Math.floor(latestSettings.manaOrbs || 0)),
+        diamonds: Math.max(0, Math.floor(latestSettings.user.diamonds || 0)),
+        stars: Math.max(0, Math.floor(latestSettings.user.stars || 0)),
+        save_data: { levels: latestLevels, saved_at: new Date().toISOString() }
+      }, { onConflict: 'user_id' }),
+      supabase.from('player_settings').upsert({
+        user_id: authUserId,
+        settings: latestSettings,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' })
+    ]);
 
-    // 3. Update Global Repository
-    localStorage.setItem(GLOBAL_REPO_KEY, JSON.stringify(globalServerLevels));
-
-    setTimeout(() => {
-        setSyncStatus('DONE');
-        setTimeout(() => setSyncStatus('IDLE'), 1500);
-    }, 800);
-  }, [userIp, globalServerLevels, initialHandshakeDone]);
-
-  // --- REQUISITION: STICKY NETWORK HANDSHAKE ---
-  const performNetworkHandshake = useCallback(async () => {
-    setSyncStatus('SYNCING');
-    let detectedIp = localStorage.getItem(STICKY_IP_KEY) || "";
-    
-    if (!detectedIp) {
-        try {
-          const res = await fetch('https://api.ipify.org?format=json');
-          const data = await res.json();
-          detectedIp = data.ip;
-          localStorage.setItem(STICKY_IP_KEY, detectedIp);
-        } catch (e) {
-          detectedIp = "NODE-" + Math.random().toString(36).substr(2, 8).toUpperCase();
-          localStorage.setItem(STICKY_IP_KEY, detectedIp);
-        }
-    }
-
-    setUserIp(detectedIp);
-
-    // Initial Pull from Relay
-    const relayRaw = localStorage.getItem(NETWORK_RELAY_KEY);
-    if (relayRaw) {
-        const relay = JSON.parse(relayRaw);
-        const cloudData = relay[detectedIp];
-        if (cloudData && !hasLoadedFromNetwork.current) {
-            console.log(`[NETWORK RELAY] Synchronized with Node: ${detectedIp}`);
-            setSettings(s => ({ ...s, ...cloudData.settings }));
-            setLevels(cloudData.levels || INITIAL_LEVELS);
-            hasLoadedFromNetwork.current = true;
-        }
+    if (playerResult.error || settingsResult.error) {
+      console.error('[SUPABASE CLOUD SAVE]', playerResult.error || settingsResult.error);
+      setSyncStatus('ERROR');
+      return;
     }
 
     setSyncStatus('DONE');
-    setInitialHandshakeDone(true);
-    setTimeout(() => setSyncStatus('IDLE'), 2000);
+    window.setTimeout(() => setSyncStatus('IDLE'), 1800);
+  }, [authUserId]);
+
+  const restoreCloudData = useCallback(async (userId: string) => {
+    setSyncStatus('SYNCING');
+    const [playerResult, settingsResult] = await Promise.all([
+      supabase.from('player_data').select('save_data').eq('user_id', userId).maybeSingle(),
+      supabase.from('player_settings').select('settings').eq('user_id', userId).maybeSingle()
+    ]);
+
+    if (playerResult.error || settingsResult.error) {
+      console.error('[SUPABASE CLOUD LOAD]', playerResult.error || settingsResult.error);
+      setSyncStatus('ERROR');
+      return;
+    }
+
+    const cloudLevels = playerResult.data?.save_data?.levels;
+    if (Array.isArray(cloudLevels)) setLevels(cloudLevels as LevelData[]);
+
+    const cloudSettings = settingsResult.data?.settings;
+    if (cloudSettings && typeof cloudSettings === 'object') {
+      setSettings(current => ({
+        ...current,
+        ...cloudSettings,
+        user: { ...current.user, ...(cloudSettings as AppSettings).user, isLoggedIn: true }
+      }));
+    } else {
+      setSettings(current => ({ ...current, user: { ...current.user, isLoggedIn: true } }));
+    }
+
+    setSyncStatus('DONE');
+    window.setTimeout(() => setSyncStatus('IDLE'), 1800);
   }, []);
 
   useEffect(() => {
-    // Basic Local Load for instant boot
     const localRaw = localStorage.getItem(STORAGE_KEY);
     if (localRaw) {
-        try {
-            const parsed = JSON.parse(localRaw);
-            setSettings(s => ({ ...s, ...parsed.settings }));
-            setLevels(parsed.levels);
-        } catch(e) {
-          setLevels(INITIAL_LEVELS);
-        }
-    } else {
+      try {
+        const parsed = JSON.parse(localRaw);
+        if (parsed.settings) setSettings(current => ({ ...current, ...parsed.settings, user: { ...current.user, ...parsed.settings.user } }));
+        if (Array.isArray(parsed.levels)) setLevels(parsed.levels);
+      } catch (error) {
+        console.warn('[LOCAL SAVE] Could not restore local data', error);
         setLevels(INITIAL_LEVELS);
+      }
+    } else {
+      setLevels(INITIAL_LEVELS);
     }
-    
-    const repoRaw = localStorage.getItem(GLOBAL_REPO_KEY);
-    if (repoRaw) setGlobalServerLevels(JSON.parse(repoRaw));
 
-    performNetworkHandshake();
-  }, [performNetworkHandshake]);
+    const loadPublicLevels = async () => {
+      const { data, error } = await supabase
+        .from('levels')
+        .select('id, level_data')
+        .eq('visibility', 'public')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (error) {
+        console.warn('[SUPABASE LEVELS]', error.message);
+        return;
+      }
+      setGlobalServerLevels((data || []).map(row => ({
+        ...(row.level_data as LevelData),
+        id: row.id
+      })));
+    };
 
-  // --- AUTO-SAVE (PUSH) ---
+    const initialize = async () => {
+      const { data, error } = await supabase.auth.getSession();
+      if (error) console.warn('[SUPABASE SESSION]', error.message);
+      if (data.session?.user) {
+        setAuthUserId(data.session.user.id);
+        await restoreCloudData(data.session.user.id);
+      }
+      await loadPublicLevels();
+      setInitialHandshakeDone(true);
+    };
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' && session?.user) {
+        setAuthUserId(session.user.id);
+        void restoreCloudData(session.user.id);
+      } else if (event === 'SIGNED_OUT') {
+        setAuthUserId(null);
+        setSettings(current => ({ ...current, user: { ...current.user, isLoggedIn: false } }));
+      }
+    });
+
+    void initialize();
+    return () => authListener.subscription.unsubscribe();
+  }, [restoreCloudData]);
+
+  // Save locally for guests and to Supabase for authenticated players.
   useEffect(() => {
-    if (booting || !initialHandshakeDone || userIp === "DETECTING...") return;
-    const timer = setTimeout(() => broadcastToNetwork(settings, levels), 8000);
-    return () => clearTimeout(timer);
-  }, [settings, levels, booting, userIp, initialHandshakeDone, broadcastToNetwork]);
+    if (booting || !initialHandshakeDone) return;
+    const timer = window.setTimeout(() => {
+      void broadcastToNetwork(settings, levels);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [settings, levels, booting, initialHandshakeDone, broadcastToNetwork]);
 
   // Little pop-up used by the screens that call onNotify
   const handleNotify = (_type: any, title: string, message?: string, reward?: number) => {
@@ -212,12 +247,12 @@ const App: React.FC = () => {
   };
 
   /* Fixed 'Cannot find name UserProfile' by ensuring UserProfile is imported from types.ts */
-  const handleAuthSuccess = (userData: Partial<UserProfile>) => {
+  const handleAuthSuccess = (userData: Partial<UserProfile>, userId: string) => {
     const newSettings = { ...settings, user: { ...settings.user, ...userData, isLoggedIn: true } };
+    setAuthUserId(userId);
     setSettings(newSettings);
     setGameState('MENU');
-    // Immediate broadcast after account linking
-    broadcastToNetwork(newSettings, levels);
+    void restoreCloudData(userId).then(() => broadcastToNetwork(newSettings, levels));
   };
 
   if (booting) return <LoadingView onFinished={() => setBooting(false)} />;
@@ -238,7 +273,7 @@ const App: React.FC = () => {
                 </span>
                 <span className="text-[8px] font-bold text-zinc-500 uppercase tracking-widest mt-1.5 flex items-center gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    NODE: {userIp}
+                    {authUserId ? 'SUPABASE ACCOUNT' : 'LOCAL GUEST'}
                 </span>
              </div>
           </div>
@@ -281,11 +316,31 @@ const App: React.FC = () => {
           onSave={handleEditorSave}
           onExit={() => setGameState('MENU')}
           onTest={l => { setSelectedLevel(l); setGameState('PLAYING'); }}
-          onPublish={(l) => {
+          onPublish={async (l) => {
+              if (!authUserId) {
+                setToast({ title: 'LOGIN REQUIRED', message: 'Sign in to publish community levels.' });
+                setGameState('AUTH');
+                return;
+              }
               const published = { ...l, isPublished: true, creatorName: settings.user.username, downloads: 0, likes: 0 };
-              const newRepo = [...globalServerLevels, published];
-              setGlobalServerLevels(newRepo);
-              broadcastToNetwork(settings, levels);
+              const difficulty = String(published.difficulty).toLowerCase();
+              const allowedDifficulty = ['unrated', 'auto', 'easy', 'normal', 'hard', 'harder', 'insane', 'demon'];
+              const dbDifficulty = difficulty.includes('demon') ? 'demon' : allowedDifficulty.includes(difficulty) ? difficulty : 'hard';
+              const { data, error } = await supabase.from('levels').insert({
+                creator_id: authUserId,
+                name: published.name.slice(0, 64),
+                description: '',
+                difficulty: dbDifficulty,
+                visibility: 'public',
+                level_data: published
+              }).select('id').single();
+              if (error || !data) {
+                setToast({ title: 'PUBLISH FAILED', message: error?.message || 'Could not publish this level.' });
+                return;
+              }
+              const savedLevel = { ...published, id: data.id };
+              setGlobalServerLevels(current => [savedLevel, ...current]);
+              setToast({ title: 'LEVEL PUBLISHED', message: 'Your level is now in the community browser.' });
               setGameState('ONLINE_BROWSER');
           }}
         />
