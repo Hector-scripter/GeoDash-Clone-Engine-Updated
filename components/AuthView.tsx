@@ -31,7 +31,10 @@ const AuthView: React.FC<AuthViewProps> = ({ onSuccess, onBack }) => {
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
           password,
-          options: { data: { username: username.trim().slice(0, 24) } }
+          options: {
+            data: { username: username.trim().slice(0, 24) },
+            emailRedirectTo: new URL('confirm.html', window.location.href).toString()
+          }
         });
         if (signUpError) throw signUpError;
         if (!data.user) throw new Error('ACCOUNT COULD NOT BE CREATED');
