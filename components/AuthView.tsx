@@ -32,15 +32,14 @@ const AuthView: React.FC<AuthViewProps> = ({ onSuccess, onBack }) => {
           email: email.trim().toLowerCase(),
           password,
           options: {
-            data: { username: username.trim().slice(0, 24) },
-            emailRedirectTo: new URL('confirm.html', window.location.href).toString()
+            data: { username: username.trim().slice(0, 24) }
           }
         });
         if (signUpError) throw signUpError;
         if (!data.user) throw new Error('ACCOUNT COULD NOT BE CREATED');
 
         if (!data.session) {
-          setMessage('ACCOUNT CREATED. CHECK YOUR EMAIL TO CONFIRM IT, THEN LOG IN.');
+          setMessage('ACCOUNT CREATED, BUT EMAIL CONFIRMATION IS STILL ENABLED IN SUPABASE. DISABLE IT IN AUTH SETTINGS TO LOG IN WITHOUT EMAIL.');
           return;
         }
 
