@@ -123,9 +123,11 @@ const App: React.FC = () => {
 
   const restoreCloudData = useCallback(async (userId: string) => {
     setSyncStatus('SYNCING');
-    const [playerResult, settingsResult] = await Promise.all([
+    const [playerResult, settingsResult, profileResult, authUserResult] = await Promise.all([
       supabase.from('player_data').select('save_data').eq('user_id', userId).maybeSingle(),
-      supabase.from('player_settings').select('settings').eq('user_id', userId).maybeSingle()
+      supabase.from('player_settings').select('settings').eq('user_id', userId).maybeSingle(),
+      supabase.from('profiles').select('username, created_at').eq('id', userId).maybeSingle(),
+      supabase.auth.getUser()
     ]);
 
     if (playerResult.error || settingsResult.error) {
@@ -138,14 +140,39 @@ const App: React.FC = () => {
     if (Array.isArray(cloudLevels)) setLevels(cloudLevels as LevelData[]);
 
     const cloudSettings = settingsResult.data?.settings;
+    const authUser = authUserResult.data.user;
+    const fallbackUsername = String(
+      profileResult.data?.username ||
+      authUser?.user_metadata?.username ||
+      authUser?.user_metadata?.full_name ||
+      authUser?.user_metadata?.name ||
+      authUser?.email?.split('@')[0] ||
+      'PLAYER'
+    ).slice(0, 24).toUpperCase();
+
     if (cloudSettings && typeof cloudSettings === 'object') {
       setSettings(current => ({
         ...current,
         ...cloudSettings,
-        user: { ...current.user, ...(cloudSettings as AppSettings).user, isLoggedIn: true }
+        user: {
+          ...current.user,
+          ...(cloudSettings as AppSettings).user,
+          username: profileResult.data?.username
+            ? String(profileResult.data.username).toUpperCase()
+            : ((cloudSettings as AppSettings).user?.username && (cloudSettings as AppSettings).user.username !== 'GUEST'
+              ? (cloudSettings as AppSettings).user.username
+              : fallbackUsername),
+          isLoggedIn: true,
+          joinedDate: profileResult.data?.created_at
+            ? new Date(profileResult.data.created_at).getFullYear().toString()
+            : current.user.joinedDate
+        }
       }));
     } else {
-      setSettings(current => ({ ...current, user: { ...current.user, isLoggedIn: true } }));
+      setSettings(current => ({
+        ...current,
+        user: { ...current.user, username: fallbackUsername, isLoggedIn: true }
+      }));
     }
 
     setSyncStatus('DONE');
